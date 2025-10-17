@@ -144,27 +144,30 @@ export default function RocketLanding() {
 
       const rocketBottom = rocket.y + rocketH / 2;
 
-      // 🚀 Crash or Win Animation
+      // Check collision BEFORE resetting vy
       if (rocketBottom >= padY) {
         gameOver = true;
         setRunning(false);
-        rocket.y = padY - rocketH / 2;
-        rocket.vy = 0;
-        thrustSound.current?.pause();
 
-        const safe =
-          Math.abs(rocket.vy) < 15 && rocket.x > padX && rocket.x < padX + padW;
+        // Check vertical speed and horizontal alignment BEFORE clamping
+        const safeLandingSpeed = 15; // max safe downward speed
+        const withinPadX = rocket.x > padX + 10 && rocket.x < padX + padW - 10;
+        const safe = Math.abs(rocket.vy) <= safeLandingSpeed && withinPadX;
+
         setStatus(safe ? "🟢 Safe Landing! Well done!" : "💥 Crash Landing!");
         setShowOverlay(true);
         setResult(safe ? "win" : "lose");
 
-        if (safe) {
-          winSound.current?.play().catch(() => {});
-          animateLanding(ctx, rocket.x, rocket.y);
-        } else {
-          crashSound.current?.play().catch(() => {});
-          animateExplosion(ctx, rocket.x, rocket.y);
-        }
+        // Clamp rocket to pad visually
+        rocket.y = padY - rocketH / 2;
+        rocket.vy = 0;
+        thrustSound.current?.pause();
+
+        if (safe) winSound.current?.play().catch(() => {});
+        else crashSound.current?.play().catch(() => {});
+
+        if (safe) animateLanding(ctx, rocket.x, rocket.y);
+        else animateExplosion(ctx, rocket.x, rocket.y);
       } else {
         rafId = requestAnimationFrame(step);
       }
@@ -209,7 +212,7 @@ export default function RocketLanding() {
   return (
     <main className="relative h-screen w-screen bg-slate-900 text-white overflow-hidden">
       <div className="absolute top-0 left-0 w-full z-10 flex flex-col items-center justify-center pt-6">
-        <GameHeader title="Rocket Landing" subtitle="Use ↑ to thrust, ← → to steer" />
+        <GameHeader title="🚀 Rocket Landing" subtitle="Use ↑ to thrust, ← → to steer" />
         <div className="text-slate-300 mt-2">{status}</div>
       </div>
 
@@ -232,19 +235,30 @@ export default function RocketLanding() {
 
       {showOverlay && (
         <div
-          className="absolute inset-0 flex flex-col items-center justify-center bg-black/70 backdrop-blur-sm z-30 cursor-pointer"
+          className="absolute inset-0 flex flex-col items-center justify-center bg-black/70 backdrop-blur-sm z-30 cursor-pointer text-center px-4"
           onClick={() => window.location.reload()}
         >
-          <h2
-            className={`text-5xl font-bold mb-4 ${
-              result === "win" ? "text-emerald-400" : "text-rose-400"
-            } animate-bounce`}
-          >
-            {result === "win" ? "🚀 Successful Landing!" : "💥 Crash!"}
-          </h2>
-          <p className="text-slate-300 text-lg">Click anywhere to restart</p>
+          {result === "win" ? (
+            <>
+              <div className="text-5xl font-bold text-emerald-400 animate-bounce leading-tight">
+                🚀
+              </div>
+              <div className="text-5xl font-bold text-emerald-400 animate-bounce leading-tight">
+                Successful
+              </div>
+              <div className="text-5xl font-bold text-emerald-400 animate-bounce leading-tight">
+                Landing!
+              </div>
+            </>
+          ) : (
+            <div className="text-5xl font-bold text-rose-400 animate-bounce leading-tight">
+              💥 Crash!
+            </div>
+          )}
+          <p className="text-slate-300 text-lg mt-4">Click anywhere to restart</p>
         </div>
       )}
+
     </main>
   );
 }

@@ -14,7 +14,7 @@ export default function Home() {
     <main className="min-h-screen bg-gradient-to-b from-slate-900 to-slate-800 text-white flex items-center justify-center p-6">
       <div className="w-full max-w-4xl">
         <h1 className="text-5xl font-extrabold text-center mb-8">🎮 Mini Game Hub</h1>
-        <p className="text-center text-slate-300 mb-8">Pick a game and enjoy — built with Next.js + Tailwind</p>
+        <p className="text-center text-slate-300 mb-8">Pick a game and enjoy</p>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
           {games.map((g) => (

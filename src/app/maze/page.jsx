@@ -5,7 +5,8 @@ import GameHeader from "../../components/GameHeader";
 
 export default function MazeExplorer3D() {
   const canvasRef = useRef();
-  const [gameStarted, setGameStarted] = useState(false);
+  const joystickRef = useRef();
+  const joystickHandleRef = useRef();
   const [won, setWon] = useState(false);
 
   const winSound = useRef(null);
@@ -42,7 +43,7 @@ export default function MazeExplorer3D() {
     ground.rotation.x = -Math.PI / 2;
     scene.add(ground);
 
-    // Maze
+    // Maze setup
     const maze = [
       [1,0,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
       [1,0,0,0,1,0,1,0,0,0,1,0,1,0,0,0,1,0,0,0,1],
@@ -70,7 +71,6 @@ export default function MazeExplorer3D() {
     const startX = -((maze[0].length - 1) * cell) / 2;
     const startZ = -((maze.length - 1) * cell) / 2;
 
-    // Walls
     const wallGeo = new THREE.BoxGeometry(cell, 3, cell);
     const wallMat = new THREE.MeshStandardMaterial({ color: 0x334155 });
     const walls = [];
@@ -85,14 +85,12 @@ export default function MazeExplorer3D() {
       });
     });
 
-    // Entry and Exit Rings
-    const entryPos = { x: 1, z: -2 }; // outside top
-    const exitPos = { x: 19, z: 21 }; // outside bottom
+    const entryPos = { x: 1, z: -2 };
+    const exitPos = { x: 19, z: 21 };
 
     const ringGeo = new THREE.TorusGeometry(1.5, 0.15, 16, 100);
     const entryMat = new THREE.MeshStandardMaterial({ color: 0x60a5fa, emissive: 0x3b82f6, emissiveIntensity: 1.2 });
     const exitMat = new THREE.MeshStandardMaterial({ color: 0x22c55e, emissive: 0x16a34a, emissiveIntensity: 1.3 });
-
     const entryRing = new THREE.Mesh(ringGeo, entryMat);
     const exitRing = new THREE.Mesh(ringGeo, exitMat);
     entryRing.rotation.x = Math.PI / 2;
@@ -107,19 +105,21 @@ export default function MazeExplorer3D() {
     exitLight.position.copy(exitRing.position);
     scene.add(entryLight, exitLight);
 
-    // Player ball
+    // Player
     const player = new THREE.Mesh(
       new THREE.SphereGeometry(0.6, 32, 32),
       new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0xf97316, emissiveIntensity: 0.3 })
     );
-    player.position.set(startX + entryPos.x * cell, 0.6, startZ + entryPos.z * cell - 2); // visible in front
+    player.position.set(startX + entryPos.x * cell, 0.6, startZ + entryPos.z * cell - 2);
     scene.add(player);
 
+    // Keyboard & joystick
     const keys = {};
+    const joystick = { x: 0, y: 0 };
+    let entryActivated = false;
+
     window.addEventListener("keydown", (e) => (keys[e.key.toLowerCase()] = true));
     window.addEventListener("keyup", (e) => (keys[e.key.toLowerCase()] = false));
-
-    const speed = 6;
 
     function checkCollision(nextPos) {
       const playerBox = new THREE.Box3().setFromCenterAndSize(nextPos, new THREE.Vector3(1.2, 1.2, 1.2));
@@ -136,40 +136,79 @@ export default function MazeExplorer3D() {
       return doorBox.containsPoint(pos);
     }
 
-    let last = 0;
-    // Add a flag to track if entry ring is active
-    let entryActivated = false;
+    function updateJoystickPosition(touch) {
+      const rect = joystickRef.current.getBoundingClientRect();
+      const centerX = rect.left + rect.width / 2;
+      const centerY = rect.top + rect.height / 2;
 
+      let dx = touch.clientX - centerX;
+      let dy = touch.clientY - centerY;
+      const maxRadius = rect.width / 2;
+
+      dx = Math.max(-maxRadius, Math.min(dx, maxRadius));
+      dy = Math.max(-maxRadius, Math.min(dy, maxRadius));
+
+      const sensitivity = 1.8; // increase responsiveness
+      joystick.x = (dx / maxRadius) * sensitivity;
+      joystick.y = (dy / maxRadius) * sensitivity;
+
+      const length = Math.sqrt(joystick.x * joystick.x + joystick.y * joystick.y);
+      if (length > 1.5) {
+        joystick.x /= length / 1.5;
+        joystick.y /= length / 1.5;
+      }
+
+      if (joystickHandleRef.current) {
+        joystickHandleRef.current.style.transform = `translate(${dx}px, ${dy}px)`;
+      }
+    }
+
+    function resetJoystick() {
+      joystick.x = 0;
+      joystick.y = 0;
+      if (joystickHandleRef.current) joystickHandleRef.current.style.transform = `translate(0px,0px)`;
+    }
+
+    // Touch joystick
+    if (joystickRef.current) {
+      joystickRef.current.addEventListener("touchstart", (e) => updateJoystickPosition(e.touches[0]));
+      joystickRef.current.addEventListener("touchmove", (e) => {
+        e.preventDefault();
+        updateJoystickPosition(e.touches[0]);
+      }, { passive: false });
+      joystickRef.current.addEventListener("touchend", resetJoystick);
+    }
+
+    const speed = 8;
+
+    let last = 0;
     function animate(t) {
       if (!last) last = t;
       const dt = (t - last) / 1000;
       last = t;
 
       const move = new THREE.Vector3();
+
+      // Keyboard input
       if (keys["w"] || keys["arrowup"]) move.z -= speed * dt;
       if (keys["s"] || keys["arrowdown"]) move.z += speed * dt;
       if (keys["a"] || keys["arrowleft"]) move.x -= speed * dt;
       if (keys["d"] || keys["arrowright"]) move.x += speed * dt;
 
+      // Joystick input
+      move.x += joystick.x * speed * dt;
+      move.z += joystick.y * speed * dt;
+
       const nextPos = player.position.clone().add(move);
       if (!checkCollision(nextPos)) player.position.copy(nextPos);
 
-      // ENTRY DETECTION
+      // Entry detection
       if (!entryActivated && checkEnter(player.position)) {
         entryActivated = true;
-        scene.remove(entryRing); // Remove ring mesh completely
-        entryRing.geometry.dispose(); // Clean up geometry
-        entryRing.material.dispose(); // Clean up material
-        // entryRing = null; // Stop referencing it
-
-        // Optional: small flash/light effect
-        const flash = new THREE.PointLight(0x60a5fa, 2, 8);
-        flash.position.copy(player.position);
-        scene.add(flash);
-        setTimeout(() => scene.remove(flash), 500);
+        scene.remove(entryRing);
       }
 
-      // EXIT DETECTION
+      // Exit detection
       if (entryActivated && !won && checkWin(player.position)) {
         setWon(true);
         exitRing.material.color.set(0xfacc15);
@@ -185,28 +224,40 @@ export default function MazeExplorer3D() {
       requestAnimationFrame(animate);
     }
 
-
-
     const raf = requestAnimationFrame(animate);
     return () => cancelAnimationFrame(raf);
-  }, [gameStarted, won]);
+  }, [won]);
 
   return (
     <main className="w-screen h-screen overflow-hidden relative bg-slate-900 text-white">
       <GameHeader
-        title="3D Maze Explorer"
-        subtitle="Use WASD / Arrow Keys — Enter blue portal to start, reach green portal to win!"
+        title="🧱 3D Maze Explorer"
+        subtitle="Use WASD / Arrow Keys or joystick — Enter blue portal to start, reach green portal to win!"
       />
+
       <canvas ref={canvasRef} className="absolute top-0 left-0 w-full h-full" />
+
+      {/* Mobile Joystick */}
+      <div
+        ref={joystickRef}
+        className="absolute bottom-6 left-6 w-24 h-24 bg-slate-700/50 rounded-full touch-none"
+      >
+        <div
+          ref={joystickHandleRef}
+          className="w-12 h-12 bg-emerald-400/70 rounded-full absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2"
+        />
+      </div>
+
+      {/* Overlay for Win */}
       {won && (
-        <div className="absolute inset-0 bg-black/70 flex flex-col items-center justify-center backdrop-blur-md text-white">
-          <h2 className="text-5xl font-bold text-amber-300 mb-3 animate-bounce">🎉 You Escaped!</h2>
-          <button
-            onClick={() => window.location.reload()}
-            className="mt-4 px-6 py-2 rounded bg-emerald-600 hover:bg-emerald-500 text-lg font-semibold"
-          >
-            Play Again
-          </button>
+        <div
+          className="absolute inset-0 bg-black/80 flex flex-col items-center justify-center backdrop-blur-sm z-30 cursor-pointer"
+          onClick={() => window.location.reload()} // restart on click
+        >
+          <h2 className="text-5xl font-bold text-amber-300 mb-3 animate-bounce">
+            🎉 You Escaped!
+          </h2>
+          <p className="text-slate-200 text-lg">Click anywhere to restart</p>
         </div>
       )}
     </main>

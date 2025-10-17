@@ -89,7 +89,7 @@ export default function DiceDuel() {
   return (
     <main className="relative min-h-screen p-4 sm:p-6 bg-slate-900 text-white flex flex-col items-center overflow-hidden">
       <GameHeader
-          title="Dice Roller"
+          title="🎲 Dice Roller"
           subtitle="🎯 First to reach 30 points wins!"
         />
       <div className="w-full max-w-3xl text-center mt-15">

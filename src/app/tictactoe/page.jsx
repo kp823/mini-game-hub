@@ -34,10 +34,10 @@ export default function TicTacToe() {
     drawSound.current = new Audio("/sounds/draw.wav");
   }, []);
 
-  // 🏁 Check for winner
+  // 🏁 Check for winner or draw
   useEffect(() => {
     const { winner: result, line } = calcWinner(board);
-    if (result) {
+    if (result && !winner) {
       setWinner(result);
       setWinningLine(line);
 
@@ -57,13 +57,13 @@ export default function TicTacToe() {
     }
   }, [board]);
 
-  // 🤖 Computer move
+  // 🤖 Computer move (only when game still running)
   useEffect(() => {
     if (!xTurn && !winner) {
       setThinking(true);
-      setTimeout(() => {
+      const moveTimeout = setTimeout(() => {
         const move = findBestMove(board);
-        if (move !== null) {
+        if (move !== null && !winner) {
           const nb = [...board];
           nb[move] = "O";
           setBoard(nb);
@@ -72,6 +72,8 @@ export default function TicTacToe() {
         setXTurn(true);
         setThinking(false);
       }, 600);
+
+      return () => clearTimeout(moveTimeout);
     }
   }, [xTurn, winner, board]);
 
@@ -95,7 +97,7 @@ export default function TicTacToe() {
   return (
     <main className="h-screen w-full bg-slate-900 text-white flex flex-col items-center justify-center overflow-hidden p-3">
       <div className="w-full max-w-md flex flex-col items-center">
-        <GameHeader title="Tic Tac Toe" subtitle="Play vs Computer (X vs O)" />
+        <GameHeader title="Tic Tac Toe" />
 
         <div className="mt-3 text-slate-300 text-center text-lg min-h-[40px]">
           {winner
@@ -119,7 +121,7 @@ export default function TicTacToe() {
                 key={i}
                 onClick={() => play(i)}
                 disabled={!!v || !!winner || !xTurn}
-                className={`flex items-center justify-center text-5xl font-bold rounded-xl border-2 border-slate-700 transition-all
+                className={`flex items-center justify-center text-5xl sm:text-6xl font-bold rounded-xl border-2 border-slate-700 transition-all touch-none select-none active:scale-95
                   ${
                     isWinning
                       ? "bg-emerald-500 text-white scale-105 shadow-xl shadow-emerald-400/50"
@@ -163,16 +165,24 @@ function calcWinner(b) {
 // 🤖 Simple AI: tries to win > block > random
 function findBestMove(board) {
   const empty = board.map((v, i) => (v ? null : i)).filter((v) => v !== null);
+
+  // Try to win
   for (const i of empty) {
     const temp = [...board];
     temp[i] = "O";
     if (calcWinner(temp).winner === "O") return i;
   }
+
+  // Try to block
   for (const i of empty) {
     const temp = [...board];
     temp[i] = "X";
     if (calcWinner(temp).winner === "X") return i;
   }
+
+  // Prefer center
   if (empty.includes(4)) return 4;
+
+  // Random fallback
   return empty[Math.floor(Math.random() * empty.length)] ?? null;
 }
